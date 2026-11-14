@@ -22,11 +22,14 @@ public class ModeApplication {
             if (xForwardedFor != null && !xForwardedFor.isEmpty()) {
                 return Mono.just(xForwardedFor.split(",")[0].trim());
             }
-            return Mono.just(
-                    exchange.getRequest().getRemoteAddress() != null
-                            ? exchange.getRequest().getRemoteAddress().getAddress().getHostAddress()
-                            : "unknown"
-            );
+
+            // Safe null-handling for remote address behind Cloudflare tunnel
+            if (exchange.getRequest().getRemoteAddress() != null &&
+                    exchange.getRequest().getRemoteAddress().getAddress() != null) {
+                return Mono.just(exchange.getRequest().getRemoteAddress().getAddress().getHostAddress());
+            }
+
+            return Mono.just("unknown");
         };
     }
 

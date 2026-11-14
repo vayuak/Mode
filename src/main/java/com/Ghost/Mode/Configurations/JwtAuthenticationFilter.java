@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 
 @Component
 public class JwtAuthenticationFilter extends AbstractGatewayFilterFactory<JwtAuthenticationFilter.Config> {
@@ -65,7 +66,13 @@ public class JwtAuthenticationFilter extends AbstractGatewayFilterFactory<JwtAut
                 final String cleanIdentity = identity;
                 final boolean premium = Boolean.TRUE.equals(claims.get("isPremium", Boolean.class));
 
+                // 🟢 PROTECTED: Added timeout and fallback so Redis hiccups never crash the gateway pipeline
                 return reactiveRedisTemplate.hasKey("banned:" + cleanIdentity)
+                        .timeout(Duration.ofMillis(1200))
+                        .onErrorResume(ex -> {
+                            log.error("Redis ban check failed or timed out: {}", ex.getMessage());
+                            return Mono.just(false); // Default to not banned if Redis drops
+                        })
                         .flatMap(isBanned -> {
                             if (Boolean.TRUE.equals(isBanned)) {
                                 HttpMethod method = exchange.getRequest().getMethod();
